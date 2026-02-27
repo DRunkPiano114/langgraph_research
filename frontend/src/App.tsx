@@ -12,6 +12,21 @@ type ResearchSettings = {
   max_research_loops: number;
 };
 
+type StreamSource = {
+  label?: string;
+};
+
+type StreamUpdateEvent = {
+  generate_query?: {
+    search_query?: string[];
+  };
+  web_research?: {
+    sources_gathered?: StreamSource[];
+  };
+  reflection?: unknown;
+  finalize_answer?: unknown;
+};
+
 const EFFORT_SETTINGS: Record<ResearchEffort, ResearchSettings> = {
   low: { initial_search_query_count: 1, max_research_loops: 0 },
   medium: { initial_search_query_count: 4, max_research_loops: 2 },
@@ -36,7 +51,7 @@ function getResearchSettings(effort: ResearchEffort): ResearchSettings {
   return EFFORT_SETTINGS[effort];
 }
 
-function mapUpdateEventToTimelineEvent(event: any): ProcessedEvent | null {
+function mapUpdateEventToTimelineEvent(event: StreamUpdateEvent): ProcessedEvent | null {
   if (event.generate_query) {
     return {
       title: "Generating Search Queries",
@@ -48,7 +63,11 @@ function mapUpdateEventToTimelineEvent(event: any): ProcessedEvent | null {
     const sources = event.web_research.sources_gathered || [];
     const numSources = sources.length;
     const uniqueLabels = [
-      ...new Set(sources.map((source: any) => source.label).filter(Boolean)),
+      ...new Set(
+        sources
+          .map((source) => source.label)
+          .filter((label): label is string => Boolean(label))
+      ),
     ];
     const exampleLabels = uniqueLabels.slice(0, 3).join(", ");
     return {
@@ -95,10 +114,11 @@ export default function App() {
       : "http://localhost:8123",
     assistantId: "agent",
     messagesKey: "messages",
-    onUpdateEvent: (event: any) => {
-      const processedEvent = mapUpdateEventToTimelineEvent(event);
+    onUpdateEvent: (event: unknown) => {
+      const streamEvent = (event ?? {}) as StreamUpdateEvent;
+      const processedEvent = mapUpdateEventToTimelineEvent(streamEvent);
 
-      if (event.finalize_answer) {
+      if (streamEvent.finalize_answer) {
         hasFinalizeEventOccurredRef.current = true;
       }
 
@@ -109,8 +129,8 @@ export default function App() {
         ]);
       }
     },
-    onError: (error: any) => {
-      setError(error.message);
+    onError: (error: unknown) => {
+      setError(error instanceof Error ? error.message : String(error));
     },
   });
 

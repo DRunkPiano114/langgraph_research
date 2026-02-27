@@ -18,7 +18,7 @@ import {
 type MdComponentProps = {
   className?: string;
   children?: ReactNode;
-  [key: string]: any;
+  [key: string]: unknown;
 };
 
 function messageContentToText(content: Message["content"]): string {
