@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SquarePen, Send, StopCircle, MapPin, Ruler, Store, Filter } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import type { ResearchRequest } from "@/types/research";
 import {
   Select,
   SelectContent,
@@ -12,7 +13,7 @@ import {
 
 // Updated InputFormProps for Market Research
 interface InputFormProps {
-  onSubmit: (location: string, distance: string, what: string, filter: string, effort: string, model: string) => void;
+  onSubmit: (request: ResearchRequest) => void;
   onCancel: () => void;
   isLoading: boolean;
   hasHistory: boolean;
@@ -33,7 +34,14 @@ export const InputForm: React.FC<InputFormProps> = ({
   const handleInternalSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!location.trim() || !what.trim()) return;
-    onSubmit(location, distance, what, filter, "low", "gemini-2.5-flash");
+    onSubmit({
+      location,
+      distance,
+      what,
+      filter,
+      effort: "low",
+      model: "gemini-2.5-flash",
+    });
     // Keep form values for potential reuse
   };
 

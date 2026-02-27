@@ -1,14 +1,8 @@
 import { InputForm } from "./InputForm";
+import type { ResearchRequest } from "@/types/research";
 
 interface WelcomeScreenProps {
-  handleSubmit: (
-    location: string,
-    distance: string,
-    what: string,
-    filter: string,
-    effort: string,
-    model: string
-  ) => void;
+  handleSubmit: (request: ResearchRequest) => void;
   onCancel: () => void;
   isLoading: boolean;
 }

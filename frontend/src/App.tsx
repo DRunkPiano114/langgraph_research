@@ -1,10 +1,78 @@
 import { useStream } from "@langchain/langgraph-sdk/react";
 import type { Message } from "@langchain/langgraph-sdk";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { ProcessedEvent } from "@/components/ActivityTimeline";
+import type { ProcessedEvent } from "@/components/ActivityTimeline";
 import { WelcomeScreen } from "@/components/WelcomeScreen";
 import { ChatMessagesView } from "@/components/ChatMessagesView";
 import { Button } from "@/components/ui/button";
+import type { ResearchEffort, ResearchRequest } from "@/types/research";
+
+type ResearchSettings = {
+  initial_search_query_count: number;
+  max_research_loops: number;
+};
+
+const EFFORT_SETTINGS: Record<ResearchEffort, ResearchSettings> = {
+  low: { initial_search_query_count: 1, max_research_loops: 0 },
+  medium: { initial_search_query_count: 4, max_research_loops: 2 },
+  high: { initial_search_query_count: 6, max_research_loops: 3 },
+};
+
+function buildMarketResearchQuery(request: ResearchRequest): string {
+  const filterText = request.filter === "all" ? "events" : `${request.filter} events`;
+
+  return `Find ${filterText} within ${request.distance}km of ${request.location} and develop business strategies for the ${request.what}. 
+
+Search for all ${filterText} within ${request.distance}km of ${request.location}. Use data sources like Eventbrite, Google Search, local tourism sites, and other major public sources. Only include events that have not yet expired.
+
+For each event found, create specific, actionable business strategies that directly connect to the event's characteristics and target a ${request.what} business type.
+
+Provide:
+1. Event list with Name, Time, Location, and Link
+2. Corresponding business strategies for each event`;
+}
+
+function getResearchSettings(effort: ResearchEffort): ResearchSettings {
+  return EFFORT_SETTINGS[effort];
+}
+
+function mapUpdateEventToTimelineEvent(event: any): ProcessedEvent | null {
+  if (event.generate_query) {
+    return {
+      title: "Generating Search Queries",
+      data: event.generate_query?.search_query?.join(", ") || "",
+    };
+  }
+
+  if (event.web_research) {
+    const sources = event.web_research.sources_gathered || [];
+    const numSources = sources.length;
+    const uniqueLabels = [
+      ...new Set(sources.map((source: any) => source.label).filter(Boolean)),
+    ];
+    const exampleLabels = uniqueLabels.slice(0, 3).join(", ");
+    return {
+      title: "Web Research",
+      data: `Gathered ${numSources} sources. Related to: ${exampleLabels || "N/A"}.`,
+    };
+  }
+
+  if (event.reflection) {
+    return {
+      title: "Reflection",
+      data: "Analysing Web Research Results",
+    };
+  }
+
+  if (event.finalize_answer) {
+    return {
+      title: "Finalizing Answer",
+      data: "Composing and presenting the final answer.",
+    };
+  }
+
+  return null;
+}
 
 export default function App() {
   const [processedEventsTimeline, setProcessedEventsTimeline] = useState<
@@ -28,41 +96,16 @@ export default function App() {
     assistantId: "agent",
     messagesKey: "messages",
     onUpdateEvent: (event: any) => {
-      let processedEvent: ProcessedEvent | null = null;
-      if (event.generate_query) {
-        processedEvent = {
-          title: "Generating Search Queries",
-          data: event.generate_query?.search_query?.join(", ") || "",
-        };
-      } else if (event.web_research) {
-        const sources = event.web_research.sources_gathered || [];
-        const numSources = sources.length;
-        const uniqueLabels = [
-          ...new Set(sources.map((s: any) => s.label).filter(Boolean)),
-        ];
-        const exampleLabels = uniqueLabels.slice(0, 3).join(", ");
-        processedEvent = {
-          title: "Web Research",
-          data: `Gathered ${numSources} sources. Related to: ${
-            exampleLabels || "N/A"
-          }.`,
-        };
-      } else if (event.reflection) {
-        processedEvent = {
-          title: "Reflection",
-          data: "Analysing Web Research Results",
-        };
-      } else if (event.finalize_answer) {
-        processedEvent = {
-          title: "Finalizing Answer",
-          data: "Composing and presenting the final answer.",
-        };
+      const processedEvent = mapUpdateEventToTimelineEvent(event);
+
+      if (event.finalize_answer) {
         hasFinalizeEventOccurredRef.current = true;
       }
+
       if (processedEvent) {
         setProcessedEventsTimeline((prevEvents) => [
           ...prevEvents,
-          processedEvent!,
+          processedEvent,
         ]);
       }
     },
@@ -100,40 +143,14 @@ export default function App() {
   }, [thread.messages, thread.isLoading, processedEventsTimeline]);
 
   const handleSubmit = useCallback(
-    (location: string, distance: string, what: string, filter: string, effort: string, model: string) => {
-      if (!location.trim() || !what.trim()) return;
+    (request: ResearchRequest) => {
+      if (!request.location.trim() || !request.what.trim()) return;
+
       setProcessedEventsTimeline([]);
       hasFinalizeEventOccurredRef.current = false;
 
-      // construct the market research query
-      const filterText = filter === "all" ? "events" : `${filter} events`;
-      const marketResearchQuery = `Find ${filterText} within ${distance}km of ${location} and develop business strategies for the ${what}. 
-
-Search for all ${filterText} within ${distance}km of ${location}. Use data sources like Eventbrite, Google Search, local tourism sites, and other major public sources. Only include events that have not yet expired.
-
-For each event found, create specific, actionable business strategies that directly connect to the event's characteristics and target a ${what} business type.
-
-Provide:
-1. Event list with Name, Time, Location, and Link
-2. Corresponding business strategies for each event`;
-
-      // convert effort to initial_search_query_count and max_research_loops  
-      let initial_search_query_count = 0;
-      let max_research_loops = 0;
-      switch (effort) {
-        case "low":
-          initial_search_query_count = 1;
-          max_research_loops = 0;
-          break;
-        case "medium":
-          initial_search_query_count = 4;
-          max_research_loops = 2;
-          break;
-        case "high":
-          initial_search_query_count = 6;
-          max_research_loops = 3;
-          break;
-      }
+      const marketResearchQuery = buildMarketResearchQuery(request);
+      const settings = getResearchSettings(request.effort);
 
       const newMessages: Message[] = [
         ...(thread.messages || []),
@@ -145,9 +162,8 @@ Provide:
       ];
       thread.submit({
         messages: newMessages,
-        initial_search_query_count: initial_search_query_count,
-        max_research_loops: max_research_loops,
-        reasoning_model: model,
+        ...settings,
+        reasoning_model: request.model,
       });
     },
     [thread]

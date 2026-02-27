@@ -8,6 +8,7 @@ import { useState, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import type { ResearchRequest } from "@/types/research";
 import {
   ActivityTimeline,
   ProcessedEvent,
@@ -19,6 +20,10 @@ type MdComponentProps = {
   children?: ReactNode;
   [key: string]: any;
 };
+
+function messageContentToText(content: Message["content"]): string {
+  return typeof content === "string" ? content : JSON.stringify(content);
+}
 
 // Markdown components (from former ReportView.tsx)
 const mdComponents = {
@@ -145,15 +150,13 @@ const HumanMessageBubble: React.FC<HumanMessageBubbleProps> = ({
   message,
   mdComponents,
 }) => {
+  const messageText = messageContentToText(message.content);
+
   return (
     <div
       className={`text-white rounded-3xl break-words min-h-7 bg-neutral-700 max-w-[100%] sm:max-w-[90%] px-4 pt-3 rounded-br-lg`}
     >
-      <ReactMarkdown components={mdComponents}>
-        {typeof message.content === "string"
-          ? message.content
-          : JSON.stringify(message.content)}
-      </ReactMarkdown>
+      <ReactMarkdown components={mdComponents}>{messageText}</ReactMarkdown>
     </div>
   );
 };
@@ -181,6 +184,8 @@ const AiMessageBubble: React.FC<AiMessageBubbleProps> = ({
   handleCopy,
   copiedMessageId,
 }) => {
+  const messageText = messageContentToText(message.content);
+
   // Determine which activity events to show and if it's for a live loading message
   const activityForThisBubble =
     isLastMessage && isOverallLoading ? liveActivity : historicalActivity;
@@ -196,24 +201,13 @@ const AiMessageBubble: React.FC<AiMessageBubbleProps> = ({
           />
         </div>
       )}
-      <ReactMarkdown components={mdComponents}>
-        {typeof message.content === "string"
-          ? message.content
-          : JSON.stringify(message.content)}
-      </ReactMarkdown>
+      <ReactMarkdown components={mdComponents}>{messageText}</ReactMarkdown>
       <Button
         variant="default"
         className={`cursor-pointer bg-neutral-700 border-neutral-600 text-neutral-300 self-end ${
-          message.content.length > 0 ? "visible" : "hidden"
+          messageText.length > 0 ? "visible" : "hidden"
         }`}
-        onClick={() =>
-          handleCopy(
-            typeof message.content === "string"
-              ? message.content
-              : JSON.stringify(message.content),
-            message.id!
-          )
-        }
+        onClick={() => handleCopy(messageText, message.id!)}
       >
         {copiedMessageId === message.id ? "Copied" : "Copy"}
         {copiedMessageId === message.id ? <CopyCheck /> : <Copy />}
@@ -226,7 +220,7 @@ interface ChatMessagesViewProps {
   messages: Message[];
   isLoading: boolean;
   scrollAreaRef: React.RefObject<HTMLDivElement | null>;
-  onSubmit: (location: string, distance: string, what: string, filter: string, effort: string, model: string) => void;
+  onSubmit: (request: ResearchRequest) => void;
   onCancel: () => void;
   liveActivityEvents: ProcessedEvent[];
   historicalActivities: Record<string, ProcessedEvent[]>;
